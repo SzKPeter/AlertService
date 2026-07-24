@@ -1,0 +1,72 @@
+@startuml
+title Alert Service — Current PoC Plan
+
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam defaultTextAlignment center
+
+actor User
+actor Administrator as Admin
+
+package "React frontend" {
+  [User area] as UserUi
+  [Admin area] as AdminUi
+}
+
+package ".NET 10 Web API" {
+  [Identity & access] as Identity
+  [Topic management] as Topics
+  [Subscriptions] as Subscriptions
+  [Event ingestion] as Ingestion
+  [Synthetic event generator] as Generator
+  [Admin operations] as Operations
+
+  package "Asynchronous background processing" {
+    [Alert matching service] as Matching
+    [Notification delivery service] as Delivery
+  }
+
+  [Email channel adapter] as EmailAdapter
+  [Slack webhook adapter] as SlackAdapter
+}
+
+database "SQLite\n(EF Core)" as Database
+cloud "Email provider" as Email
+cloud "Slack incoming webhook" as Slack
+
+User --> UserUi
+Admin --> AdminUi
+
+UserUi --> Identity
+UserUi --> Subscriptions
+AdminUi --> Identity
+AdminUi --> Topics
+AdminUi --> Operations
+
+Topics --> Database : topics
+Subscriptions --> Database : subscriptions\nand delivery settings
+Identity --> Database : users and roles
+Operations --> Database : events and deliveries
+
+Generator --> Ingestion : normalized event
+Ingestion --> Database : persist event\nand matching work
+Matching --> Database : read event, topics\nand subscriptions
+Matching --> Database : persist notification\nand delivery work
+Delivery --> Database : read pending deliveries\nand record outcomes
+
+Delivery --> EmailAdapter
+Delivery --> SlackAdapter
+EmailAdapter --> Email
+SlackAdapter --> Slack
+
+note right of Matching
+Runs outside the event-ingestion
+HTTP request.
+end note
+
+note right of Delivery
+Runs outside the event-ingestion
+HTTP request.
+end note
+
+@enduml
