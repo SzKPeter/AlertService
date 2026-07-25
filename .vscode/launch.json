@@ -1,0 +1,32 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug API",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build-api",
+      "program": "${workspaceFolder}/webapi/AlertService.Api/bin/Debug/net10.0/AlertService.Api.dll",
+      "cwd": "${workspaceFolder}/webapi/AlertService.Api",
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_URLS": "http://localhost:5104"
+      }
+    },
+    {
+      "name": "Debug frontend",
+      "type": "pwa-chrome",
+      "request": "launch",
+      "url": "http://localhost:5173",
+      "webRoot": "${workspaceFolder}/frontend",
+      "preLaunchTask": "run-frontend"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Debug Alert Service",
+      "configurations": ["Debug API", "Debug frontend"],
+      "stopAll": true
+    }
+  ]
+}

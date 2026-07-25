@@ -43,6 +43,10 @@ ScaffoldingReadMe.txt
 ~$*
 *~
 CodeCoverage/
+*.db
+*.db-shm
+*.db-wal
+.tmp/
 
 # MSBuild Binary and Structured Log
 *.binlog

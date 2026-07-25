@@ -1,0 +1,9 @@
+<Solution>
+  <Project Path="AlertService.Api/AlertService.Api.csproj" />
+  <Project Path="AlertService.Application/AlertService.Application.csproj" />
+  <Project Path="AlertService.Domain/AlertService.Domain.csproj" />
+  <Project Path="AlertService.Infrastructure/AlertService.Infrastructure.csproj" />
+  <Folder Name="/tests/">
+    <Project Path="tests/AlertService.Api.Tests/AlertService.Api.Tests.csproj" />
+  </Folder>
+</Solution>
