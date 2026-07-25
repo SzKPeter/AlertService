@@ -1,0 +1,119 @@
+@startuml
+title Alert Service — Current PoC and Extensible Event-Source Flow
+
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam defaultTextAlignment center
+left to right direction
+
+actor User
+actor Administrator as Admin
+actor "curl / Postman\n(current demo source)" as ManualSource
+cloud "External event platforms" as ExternalSources
+
+package "React frontend" {
+  [User portal\nRegister, sign in, manage subscriptions] as UserUi
+  [Admin portal\nManage topics, source channels\nand notification channels] as AdminUi
+}
+
+package ".NET 10 Web API" {
+  [IAM\nAuthentication and authorization] as Iam
+  [User alert management\nSubscriptions and delivery preferences] as UserAlerts
+
+  package "Admin operations" {
+    [Topic management\nCreate, edit, delete topics] as Topics
+    [Source-channel management\nConfigure enabled source types] as SourceChannels
+    [Notification-channel management\nConfigure available delivery channels] as NotificationChannels
+  }
+
+  package "Event-source integration layer" {
+    [REST ingestion adapter\n<<current>>] as RestAdapter
+    [Webhook receiver adapter\n<<pluggable>>] as WebhookAdapter
+    [REST polling adapter\n<<pluggable async>>] as PollingAdapter
+    [WebSocket consumer adapter\n<<pluggable async>>] as WebSocketAdapter
+    [Normalized event ingress\nValidate and persist event] as Ingestion
+  }
+
+  package "Asynchronous background services" {
+    [Alert matching service\nMatch event to topics\nand user subscriptions] as Matching
+    [Notification delivery service\nSend pending notifications] as Delivery
+  }
+
+  [Email adapter] as EmailAdapter
+  [Slack webhook adapter] as SlackAdapter
+}
+
+database "SQLite via EF Core\n\nUsers and roles\nTopics\nSource-channel configuration\nNotification-channel configuration\nSubscriptions\nEvents\nMatching and delivery work" as Database
+queue "Event-processing bus\n<<future scalability>>\nRabbitMQ or Kafka" as EventBus
+cloud "Email provider" as Email
+cloud "Slack incoming webhook" as Slack
+
+User --> UserUi
+Admin --> AdminUi
+UserUi --> Iam : register / sign in
+AdminUi --> Iam : sign in
+UserUi --> UserAlerts : manage subscribed alerts
+AdminUi --> Topics
+AdminUi --> SourceChannels
+AdminUi --> NotificationChannels
+
+Iam --> Database : users and roles
+UserAlerts --> Database : subscriptions\nand delivery preferences
+Topics --> Database : alert topics
+SourceChannels --> Database : source configuration
+NotificationChannels --> Database : delivery-channel configuration
+
+ManualSource --> RestAdapter : POST event\nfor demo/evaluation
+RestAdapter --> Ingestion : normalized event
+
+ExternalSources ..> WebhookAdapter : webhooks
+ExternalSources ..> PollingAdapter : REST APIs
+ExternalSources ..> WebSocketAdapter : streams
+WebhookAdapter --> Ingestion : normalized event
+PollingAdapter --> Ingestion : normalized event
+WebSocketAdapter --> Ingestion : normalized event
+
+Ingestion --> Database : 1. persist validated event\n   + matching work item
+Matching --> Database : 2. claim event work\n   read topics and subscriptions\n   create notification/delivery work
+Delivery --> Database : 3. claim pending deliveries\n   record delivery outcome
+Delivery --> EmailAdapter
+Delivery --> SlackAdapter
+EmailAdapter --> Email
+SlackAdapter --> Slack
+
+Ingestion ..> EventBus : publish EventReceived\n<<future>>
+EventBus ..> Matching : consume EventReceived\n<<future>>
+Matching ..> EventBus : publish NotificationRequested\n<<future>>
+EventBus ..> Delivery : consume NotificationRequested\n<<future>>
+
+note bottom of RestAdapter
+The only source adapter implemented for the PoC.
+It makes manual validation possible with curl or Postman.
+end note
+
+note bottom of Ingestion
+Every source adapter transforms its platform-specific
+input into the same normalized event contract.
+end note
+
+note bottom of SourceChannels
+An admin configures an instance of a supported source type
+(for example, endpoint, credentials, or polling settings).
+Adding a new protocol still requires a new adapter.
+end note
+
+note bottom of Matching
+Runs after ingestion, outside the HTTP request.
+end note
+
+note bottom of Delivery
+Runs after matching, outside the HTTP request.
+end note
+
+note bottom of EventBus
+Not required for the PoC: database-backed work is used initially.
+It can carry the same event contracts when independent scaling,
+retries, or higher throughput require it.
+end note
+
+@enduml
