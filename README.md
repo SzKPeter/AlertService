@@ -30,3 +30,9 @@ These credentials exist only to make the PoC immediately testable and must be re
 - `POST /api/events` — administrator-only normalized event ingestion
 
 The REST event endpoint is the current manual source adapter for `curl` or Postman. The next iteration will add the user subscription and admin topic-management flows.
+
+## Resend email testing
+
+The Resend adapter is configured in `webapi/AlertService.Api/appsettings.json`. Before testing, replace `Resend:ApiKey` and set `Resend:FromEmail` to a sender address that is valid for the Resend account. Do not commit a real API key.
+
+When a user has saved an Email delivery address and subscribed to a topic, an administrator can submit a synthetic event in the same category. The asynchronous worker matches the category to enabled topics and sends one email per matching recipient. Restart the API after changing the Resend configuration.

@@ -16,6 +16,11 @@ public sealed class AlertTopicRepository(AlertServiceDbContext dbContext) : IAle
             .OrderBy(topic => topic.Name)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<AlertTopic>> GetEnabledByCategoryAsync(EventCategory category, CancellationToken cancellationToken) =>
+        await dbContext.AlertTopics
+            .Where(topic => topic.IsEnabled && topic.Category == category)
+            .ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<AlertTopic>> GetByIdsAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken)
     {
         var topicIds = ids.ToList();

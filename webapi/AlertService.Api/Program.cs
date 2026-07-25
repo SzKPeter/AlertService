@@ -6,10 +6,12 @@ using AlertService.Api.BackgroundServices;
 using AlertService.Api.Contracts.Auth;
 using AlertService.Api.Contracts.Events;
 using AlertService.Api.Contracts.Subscriptions;
+using AlertService.Api.Notifications;
 using AlertService.Api.Security;
 using AlertService.Application.Abstractions.Persistence;
 using AlertService.Application.Admin;
 using AlertService.Application.Events;
+using AlertService.Application.Notifications;
 using AlertService.Application.Topics;
 using AlertService.Application.Subscriptions;
 using AlertService.Infrastructure.Identity;
@@ -19,11 +21,15 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Resend;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+var resendOptions = builder.Configuration.GetSection(ResendOptions.SectionName).Get<ResendOptions>() ?? new ResendOptions();
+builder.Services.Configure<ResendOptions>(builder.Configuration.GetSection(ResendOptions.SectionName));
+builder.Services.AddResend(options => options.ApiToken = resendOptions.ApiKey);
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
     policy.WithOrigins("http://localhost:5173")
         .AllowAnyHeader()
@@ -76,6 +82,7 @@ builder.Services.AddScoped<IEventIngestionService, EventIngestionService>();
 builder.Services.AddScoped<IAdminCatalogService, AdminCatalogService>();
 builder.Services.AddScoped<IUserSubscriptionService, UserSubscriptionService>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
+builder.Services.AddScoped<IEmailNotificationSender, ResendEmailNotificationSender>();
 builder.Services.AddScoped<DatabaseInitializer>();
 builder.Services.AddHostedService<AlertMatchingWorker>();
 
