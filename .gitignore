@@ -47,6 +47,7 @@ CodeCoverage/
 *.db-shm
 *.db-wal
 .tmp/
+.tools/
 
 # MSBuild Binary and Structured Log
 *.binlog

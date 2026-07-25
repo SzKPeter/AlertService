@@ -22,4 +22,12 @@ public sealed class AlertTopic
     public EventCategory Category { get; private set; }
     public bool IsEnabled { get; private set; }
     public DateTimeOffset CreatedUtc { get; private set; }
+
+    public void Update(string name, string description, EventCategory category, bool isEnabled)
+    {
+        Name = name;
+        Description = description;
+        Category = category;
+        IsEnabled = isEnabled;
+    }
 }

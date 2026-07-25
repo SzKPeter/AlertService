@@ -1,3 +1,4 @@
+using AlertService.Domain.Channels;
 using AlertService.Domain.Topics;
 using AlertService.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
@@ -14,7 +15,7 @@ public sealed class DatabaseInitializer(
 {
     public async Task InitializeAsync(CancellationToken cancellationToken)
     {
-        await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+        await dbContext.Database.MigrateAsync(cancellationToken);
 
         foreach (var roleName in new[] { "Admin", "User" })
         {
@@ -58,6 +59,14 @@ public sealed class DatabaseInitializer(
                 new AlertTopic("Market News", "Material market movement events.", EventCategory.Market),
                 new AlertTopic("Natural Disasters", "Natural disaster events.", EventCategory.Disaster));
 
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+
+        if (!await dbContext.NotificationChannels.AnyAsync(cancellationToken))
+        {
+            dbContext.NotificationChannels.AddRange(
+                new NotificationChannel("Email", NotificationChannelType.Email),
+                new NotificationChannel("Slack", NotificationChannelType.SlackWebhook));
             await dbContext.SaveChangesAsync(cancellationToken);
         }
     }

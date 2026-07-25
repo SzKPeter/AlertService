@@ -1,5 +1,7 @@
+using AlertService.Domain.Channels;
 using AlertService.Domain.Events;
 using AlertService.Domain.Processing;
+using AlertService.Domain.Subscriptions;
 using AlertService.Domain.Topics;
 using AlertService.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
@@ -14,6 +16,8 @@ public sealed class AlertServiceDbContext(DbContextOptions<AlertServiceDbContext
     public DbSet<AlertTopic> AlertTopics => Set<AlertTopic>();
     public DbSet<WorldEvent> WorldEvents => Set<WorldEvent>();
     public DbSet<BackgroundWorkItem> BackgroundWorkItems => Set<BackgroundWorkItem>();
+    public DbSet<NotificationChannel> NotificationChannels => Set<NotificationChannel>();
+    public DbSet<UserTopicSubscription> UserTopicSubscriptions => Set<UserTopicSubscription>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -47,6 +51,31 @@ public sealed class AlertServiceDbContext(DbContextOptions<AlertServiceDbContext
             entity.HasKey(workItem => workItem.Id);
             entity.HasIndex(workItem => workItem.Status);
             entity.Property(workItem => workItem.Status).HasConversion<string>().HasMaxLength(32);
+        });
+
+        builder.Entity<NotificationChannel>(entity =>
+        {
+            entity.ToTable("NotificationChannels");
+            entity.HasKey(channel => channel.Id);
+            entity.Property(channel => channel.Name).HasMaxLength(120).IsRequired();
+            entity.Property(channel => channel.Type).HasConversion<string>().HasMaxLength(32);
+        });
+
+        builder.Entity<UserTopicSubscription>(entity =>
+        {
+            entity.ToTable("UserTopicSubscriptions");
+            entity.HasKey(subscription => subscription.Id);
+            entity.HasIndex(subscription => new { subscription.UserId, subscription.TopicId }).IsUnique();
+            entity.Property(subscription => subscription.EmailAddress).HasMaxLength(254);
+            entity.Property(subscription => subscription.SlackWebhookUrl).HasMaxLength(2048);
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(subscription => subscription.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<AlertTopic>()
+                .WithMany()
+                .HasForeignKey(subscription => subscription.TopicId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

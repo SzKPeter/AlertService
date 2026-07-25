@@ -1,12 +1,17 @@
 using System.Text;
 using System.Text.Json.Serialization;
+using System.Security.Claims;
+using AlertService.Api.Contracts.Admin;
 using AlertService.Api.BackgroundServices;
 using AlertService.Api.Contracts.Auth;
 using AlertService.Api.Contracts.Events;
+using AlertService.Api.Contracts.Subscriptions;
 using AlertService.Api.Security;
 using AlertService.Application.Abstractions.Persistence;
+using AlertService.Application.Admin;
 using AlertService.Application.Events;
 using AlertService.Application.Topics;
+using AlertService.Application.Subscriptions;
 using AlertService.Infrastructure.Identity;
 using AlertService.Infrastructure.Persistence;
 using AlertService.Infrastructure.Persistence.Repositories;
@@ -26,6 +31,7 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
 
 builder.Services.AddDbContext<AlertServiceDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("AlertService")));
+Directory.CreateDirectory(Path.Combine(builder.Environment.ContentRootPath, "data"));
 
 builder.Services
     .AddIdentityCore<ApplicationUser>(options =>
@@ -62,9 +68,13 @@ builder.Services.AddAuthorization();
 builder.Services.AddScoped<IAlertTopicRepository, AlertTopicRepository>();
 builder.Services.AddScoped<IWorldEventRepository, WorldEventRepository>();
 builder.Services.AddScoped<IBackgroundWorkRepository, BackgroundWorkRepository>();
+builder.Services.AddScoped<INotificationChannelRepository, NotificationChannelRepository>();
+builder.Services.AddScoped<IUserTopicSubscriptionRepository, UserTopicSubscriptionRepository>();
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddScoped<IAlertTopicService, AlertTopicService>();
 builder.Services.AddScoped<IEventIngestionService, EventIngestionService>();
+builder.Services.AddScoped<IAdminCatalogService, AdminCatalogService>();
+builder.Services.AddScoped<IUserSubscriptionService, UserSubscriptionService>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<DatabaseInitializer>();
 builder.Services.AddHostedService<AlertMatchingWorker>();
@@ -110,7 +120,8 @@ auth.MapPost("/login", async (LoginRequest request, UserManager<ApplicationUser>
         return Results.Unauthorized();
     }
 
-    return Results.Ok(new { accessToken = await tokenService.CreateAsync(user) });
+    var roles = await userManager.GetRolesAsync(user);
+    return Results.Ok(new { accessToken = await tokenService.CreateAsync(user), role = roles.FirstOrDefault() ?? "User", email = user.Email });
 });
 
 app.MapGet("/api/topics", async (IAlertTopicService topicService, CancellationToken cancellationToken) =>
@@ -140,5 +151,49 @@ app.MapPost("/api/events", async (IngestEventRequest request, IEventIngestionSer
     })
     .RequireAuthorization(policy => policy.RequireRole("Admin"));
 
+app.MapGet("/api/channels", async (INotificationChannelRepository repository, CancellationToken cancellationToken) =>
+    Results.Ok((await repository.GetEnabledAsync(cancellationToken))
+        .Select(channel => new { channel.Id, channel.Name, Type = channel.Type.ToString() })))
+    .RequireAuthorization();
+
+var subscriptions = app.MapGroup("/api/subscriptions/me").RequireAuthorization();
+subscriptions.MapGet("", async (ClaimsPrincipal user, IUserSubscriptionService service, CancellationToken cancellationToken) =>
+    Results.Ok(await service.GetAsync(GetUserId(user), cancellationToken)));
+subscriptions.MapPut("", async (ClaimsPrincipal user, SaveSubscriptionSettingsRequest request, IUserSubscriptionService service, CancellationToken cancellationToken) =>
+    {
+        try
+        {
+            await service.SaveAsync(GetUserId(user), new SaveUserSubscriptionSettingsCommand(request.TopicIds, request.EmailAddress, request.SlackWebhookUrl), cancellationToken);
+            return Results.NoContent();
+        }
+        catch (ArgumentException exception)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["subscription"] = [exception.Message] });
+        }
+    });
+
+var admin = app.MapGroup("/api/admin").RequireAuthorization(policy => policy.RequireRole("Admin"));
+admin.MapGet("/topics", async (IAdminCatalogService service, CancellationToken cancellationToken) => Results.Ok(await service.GetTopicsAsync(cancellationToken)));
+admin.MapPost("/topics", async (SaveTopicRequest request, IAdminCatalogService service, CancellationToken cancellationToken) =>
+    request.Category is null
+        ? Results.ValidationProblem(new Dictionary<string, string[]> { ["category"] = ["Category is required."] })
+        : Results.Ok(await service.CreateTopicAsync(new SaveTopicCommand(request.Name, request.Description, request.Category.Value, request.IsEnabled), cancellationToken)));
+admin.MapPut("/topics/{id:guid}", async (Guid id, SaveTopicRequest request, IAdminCatalogService service, CancellationToken cancellationToken) =>
+    request.Category is null ? Results.ValidationProblem(new Dictionary<string, string[]> { ["category"] = ["Category is required."] })
+    : await service.UpdateTopicAsync(id, new SaveTopicCommand(request.Name, request.Description, request.Category.Value, request.IsEnabled), cancellationToken) ? Results.NoContent() : Results.NotFound());
+admin.MapDelete("/topics/{id:guid}", async (Guid id, IAdminCatalogService service, CancellationToken cancellationToken) =>
+    await service.DeleteTopicAsync(id, cancellationToken) ? Results.NoContent() : Results.NotFound());
+admin.MapGet("/channels", async (IAdminCatalogService service, CancellationToken cancellationToken) => Results.Ok(await service.GetChannelsAsync(cancellationToken)));
+admin.MapPost("/channels", async (SaveNotificationChannelRequest request, IAdminCatalogService service, CancellationToken cancellationToken) =>
+    request.Type is null ? Results.ValidationProblem(new Dictionary<string, string[]> { ["type"] = ["Type is required."] })
+    : Results.Ok(await service.CreateChannelAsync(new SaveNotificationChannelCommand(request.Name, request.Type.Value, request.IsEnabled), cancellationToken)));
+admin.MapPut("/channels/{id:guid}", async (Guid id, SaveNotificationChannelRequest request, IAdminCatalogService service, CancellationToken cancellationToken) =>
+    request.Type is null ? Results.ValidationProblem(new Dictionary<string, string[]> { ["type"] = ["Type is required."] })
+    : await service.UpdateChannelAsync(id, new SaveNotificationChannelCommand(request.Name, request.Type.Value, request.IsEnabled), cancellationToken) ? Results.NoContent() : Results.NotFound());
+admin.MapDelete("/channels/{id:guid}", async (Guid id, IAdminCatalogService service, CancellationToken cancellationToken) =>
+    await service.DeleteChannelAsync(id, cancellationToken) ? Results.NoContent() : Results.NotFound());
+
 app.Run();
 
+static Guid GetUserId(ClaimsPrincipal user) =>
+    Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier) ?? throw new UnauthorizedAccessException());
